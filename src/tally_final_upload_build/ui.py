@@ -209,7 +209,7 @@ class Appearance:
         titles = ttk.Frame(brand)
         titles.pack(side="left", fill="x", expand=True)
         ttk.Label(titles, text="Tally Input Generator", style="BrandName.TLabel").pack(anchor="w")
-        ttk.Label(titles, text="Rev Tech Solutions", style="Sub.TLabel").pack(anchor="w")
+        ttk.Label(titles, text="by Rev Tech Solutions", style="Sub.TLabel").pack(anchor="w")
         self.controls(header).pack(anchor="e", pady=(8, 0))
         return header
 
