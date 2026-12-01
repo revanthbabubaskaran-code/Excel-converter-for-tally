@@ -154,7 +154,7 @@ class ExcelForTallyApp:
         if "refund" in self.paths and "charge" not in self.paths:
             messagebox.showerror(
                 "Auto Payment input required",
-                "Auto Payment needs the Charge Item Report to match patient names by Visit Number.",
+                    "Auto Payment uses the Charge Item Report for Visit Number name matching and falls back to the refund report name when no match exists.",
                 parent=self.root,
             )
             return
@@ -230,7 +230,9 @@ class ExcelForTallyApp:
             if "refund" in self.paths:
                 name, payload = read("refund")
                 if charge_payload is None or charge_filename is None:
-                    raise ValueError("Auto Payment needs the Charge Item Report to match patient names by Visit Number.")
+                    raise ValueError(
+                        "Auto Payment uses the Charge Item Report for Visit Number name matching and falls back to the refund report name when no match exists."
+                    )
                 patient_names = charge_patient_names_by_visit(charge_filename, charge_payload)
                 rows = refund_rows(name, payload, charge_patient_names=patient_names)
                 tables["Auto Payment"] = (PAYMENT_HEADERS, rows)

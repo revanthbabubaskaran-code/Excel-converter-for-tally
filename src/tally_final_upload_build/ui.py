@@ -28,7 +28,8 @@ THEME_TO_MODE = {"System default": "system", "Light": "light", "Dark": "dark"}
 
 def _preferences_path() -> Path:
     base = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
-    return base / "ExcelForTally" / "preferences.json"
+    data_dir = Path(os.environ.get("EXCEL_TALLY_USER_DATA", base / "ExcelForTally"))
+    return data_dir / "preferences.json"
 
 
 def _system_theme() -> str:

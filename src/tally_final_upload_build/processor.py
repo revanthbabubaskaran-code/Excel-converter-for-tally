@@ -309,13 +309,10 @@ def refund_rows(
         payment_date = _get(row, headers, "Payment Date")
         visit_number = _get(row, headers, "Visit No", "Visit Number")
         visit_key = _visit_key(visit_number)
-        charge_patient_name = charge_patient_names.get(visit_key)
-        if not visit_key or not charge_patient_name:
-            raise ValueError(
-                f"{filename}: row {index + 2} has no matching Visit Number in the Charge Item Report."
-            )
-        debit_account = _party(visit_number, charge_patient_name)
-        narration = _party(visit_number, _get(row, headers, "Patient Name"))
+        refund_patient_name = _get(row, headers, "Patient Name")
+        patient_name = charge_patient_names.get(visit_key) or refund_patient_name
+        debit_account = _party(visit_number, patient_name)
+        narration = _party(visit_number, refund_patient_name)
         output = [
             _date_text(payment_date, four_digit_year=True),
             _get(row, headers, "Payment Number"),

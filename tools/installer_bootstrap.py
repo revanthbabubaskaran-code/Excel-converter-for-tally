@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import json
 from pathlib import Path
 import shutil
 import sys
@@ -13,6 +14,7 @@ from tkinter import filedialog, messagebox, ttk
 from tally_final_upload_build.licensing import (
     DEFAULT_LICENSE_SERVICE_URL,
     LicenseError,
+    app_data_dir,
     activate_license,
     check_license_service,
     check_online_license_request,
@@ -26,6 +28,8 @@ from tally_final_upload_build.licensing import (
 APP_NAME = "Excel for Tally"
 APP_EXE_NAME = "Excel for Tally.exe"
 INSTALL_DIRECTORY = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "Programs" / APP_NAME
+INSTALL_LOCATION_FILE = app_data_dir() / "install_location.txt"
+INSTALL_MANIFEST_FILE = app_data_dir() / "install_manifest.json"
 
 
 class SetupWindow:
@@ -36,7 +40,8 @@ class SetupWindow:
         self.root.minsize(600, 540)
         self.root.configure(bg="#f3f6f8")
         self.root.protocol("WM_DELETE_WINDOW", self.root.destroy)
-        self.install_directory = INSTALL_DIRECTORY
+        self.installed_directory = self._find_installed_directory()
+        self.install_directory = self.installed_directory or INSTALL_DIRECTORY
         self._service_after_id: str | None = None
         self._retry_delay_ms = 5_000
         self._install_check_running = False
@@ -91,13 +96,22 @@ class SetupWindow:
         self.browse_button = ttk.Button(install_path_row, text="Browse…", command=self.choose_install_directory)
         self.browse_button.pack(side="right")
 
+        action_row = ttk.Frame(outer)
+        action_row.pack(fill="x", pady=(2, 14))
+        self.uninstall_button = ttk.Button(
+            action_row,
+            text="Uninstall",
+            command=self.uninstall,
+        )
+        if self.installed_directory is not None:
+            self.uninstall_button.pack(side="left")
         self.install_button = ttk.Button(
-            outer,
+            action_row,
             text="Install",
             style="Accent.TButton",
             command=self.install,
         )
-        self.install_button.pack(anchor="e", pady=(2, 14))
+        self.install_button.pack(side="right")
 
         try:
             if self.already_licensed:
@@ -120,6 +134,67 @@ class SetupWindow:
         if selected:
             self.install_directory = Path(selected).expanduser()
             self.install_path.set(str(self.install_directory))
+
+    @staticmethod
+    def _find_installed_directory() -> Path | None:
+        candidates = []
+        try:
+            saved = Path(INSTALL_LOCATION_FILE.read_text(encoding="utf-8").strip())
+            candidates.append(saved)
+        except (OSError, ValueError):
+            pass
+        candidates.append(INSTALL_DIRECTORY)
+        for candidate in candidates:
+            if candidate.is_dir() and (candidate / APP_EXE_NAME).is_file():
+                return candidate
+        return None
+
+    def uninstall(self) -> None:
+        target = self.installed_directory
+        if target is None or not (target / APP_EXE_NAME).is_file():
+            messagebox.showerror("Uninstall unavailable", "The installed application folder could not be found.", parent=self.root)
+            return
+        data_directory = app_data_dir()
+        confirm = messagebox.askyesno(
+            "Uninstall Excel for Tally?",
+            "This will permanently remove the application folder and erase this Windows account's saved profile, license, and preferences.\n\n"
+            f"Application folder:\n{target}\n\n"
+            f"App data:\n{data_directory}\n\n"
+            "Generated Excel files saved elsewhere will not be removed. Continue?",
+            icon="warning",
+            parent=self.root,
+        )
+        if not confirm:
+            return
+        try:
+            if INSTALL_MANIFEST_FILE.is_file():
+                installed_files = json.loads(INSTALL_MANIFEST_FILE.read_text(encoding="utf-8"))
+                target_root = target.resolve()
+                for relative in installed_files:
+                    candidate = (target_root / relative).resolve()
+                    if candidate.is_relative_to(target_root) and candidate.is_file():
+                        candidate.unlink()
+                for directory in sorted(target_root.rglob("*"), key=lambda path: len(path.parts), reverse=True):
+                    if directory.is_dir():
+                        try:
+                            directory.rmdir()
+                        except OSError:
+                            pass
+                try:
+                    target_root.rmdir()
+                except OSError:
+                    pass
+            elif target.resolve() == INSTALL_DIRECTORY.resolve():
+                # Older standard-path installs predate the per-file manifest.
+                shutil.rmtree(target)
+            else:
+                raise OSError("This older custom-path installation has no safe uninstall file list.")
+            if data_directory.exists():
+                shutil.rmtree(data_directory)
+            messagebox.showinfo("Uninstall complete", "Excel for Tally and its saved app data were removed.", parent=self.root)
+            self.root.destroy()
+        except OSError as exc:
+            messagebox.showerror("Uninstall failed", str(exc), parent=self.root)
 
     def service_call(self) -> None:
         self._service_after_id = None
@@ -337,6 +412,15 @@ class SetupWindow:
             shutil.copytree(payload, self.install_directory, dirs_exist_ok=True)
             if token:
                 activate_license(token)
+            INSTALL_LOCATION_FILE.parent.mkdir(parents=True, exist_ok=True)
+            INSTALL_LOCATION_FILE.write_text(str(self.install_directory.resolve()), encoding="utf-8")
+            INSTALL_MANIFEST_FILE.write_text(
+                json.dumps([str(path.relative_to(payload)) for path in payload.rglob("*") if path.is_file()], indent=2),
+                encoding="utf-8",
+            )
+            self.installed_directory = self.install_directory
+            if not self.uninstall_button.winfo_manager():
+                self.uninstall_button.pack(side="left")
 
             completion = (
                 "Installation completed using the license already saved on this device."
