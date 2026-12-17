@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import threading
+from pathlib import Path
 import tkinter as tk
-from tkinter import messagebox, ttk
+from tkinter import filedialog, messagebox, ttk
 
 from tally_final_upload_build.app import ExcelForTallyApp
 from tally_final_upload_build.licensing import (
@@ -29,6 +30,11 @@ from tally_final_upload_build.profile import (
     set_remembered_login,
 )
 from tally_final_upload_build.ui import Appearance, responsive_geometry, scrollable_page
+from tally_final_upload_build.customer_catalog import (
+    customer_folders,
+    customer_root,
+    save_customer_root,
+)
 
 
 class LoginFlow:
@@ -346,35 +352,92 @@ class LoginFlow:
         options.columnconfigure(1, weight=1)
 
     def select_input_type(self, category: str) -> None:
-        if category == "Pharmaceuticals & Medicals":
-            self.show_converter()
-            return
+        self.show_customers(category)
+
+    def show_customers(self, category: str) -> None:
         outer = self._content()
-        self.root.title(f"Tally Input Generator — {category}")
-        responsive_geometry(self.root, 620, 500)
+        self.root.title(f"Tally Input Generator — {category} customers")
+        responsive_geometry(self.root, 700, 680)
         ttk.Label(outer, text=category, font=self.appearance.font(13, "bold")).pack(
             anchor="w", pady=(20, 5)
         )
+        ttk.Label(outer, text="Select a customer", style="Sub.TLabel").pack(anchor="w", pady=(0, 14))
+
+        root = customer_root()
+        customers = customer_folders(root, category)
+        if customers:
+            grid = ttk.Frame(outer)
+            grid.pack(fill="x", expand=True)
+            for index, (customer_name, _folder) in enumerate(customers):
+                column = index % 2
+                row = index // 2
+                ttk.Button(
+                    grid,
+                    text=customer_name,
+                    command=lambda name=customer_name: self.select_customer(category, name),
+                ).grid(row=row, column=column, sticky="ew", padx=(0 if column == 0 else 6, 6 if column == 0 else 0), pady=5)
+            grid.columnconfigure(0, weight=1)
+            grid.columnconfigure(1, weight=1)
+        else:
+            ttk.Label(
+                outer,
+                text=f"No customer folders for this category were found in:\n{root / category}",
+                style="Sub.TLabel",
+                wraplength=500,
+            ).pack(anchor="w", pady=(0, 12))
+            ttk.Button(outer, text="Choose customer folder…", command=lambda: self.choose_customer_root(category)).pack(
+                anchor="w", pady=(0, 14)
+            )
+
+        ttk.Button(outer, text="Back to input types", command=self.show_profiles).pack(anchor="w", pady=(12, 0))
+
+    def choose_customer_root(self, category: str) -> None:
+        selected = filedialog.askdirectory(
+            parent=self.root,
+            title="Choose the Tally creator customer folder",
+            initialdir=str(Path.home()),
+        )
+        if not selected:
+            return
+        root = Path(selected)
+        try:
+            save_customer_root(root)
+        except OSError as exc:
+            messagebox.showerror("Customer folder could not be saved", str(exc), parent=self.root)
+            return
+        self.show_customers(category)
+
+    def select_customer(self, category: str, customer_name: str) -> None:
+        if category == "Pharmaceuticals & Medicals":
+            self.show_converter(customer_name)
+            return
+        outer = self._content()
+        self.root.title(f"Tally Input Generator — {customer_name}")
         ttk.Label(
             outer,
-            text=f"The {category} file upload format is not configured yet.",
+            text=f"The {category} upload format for {customer_name} is not configured yet.",
             style="Sub.TLabel",
             wraplength=460,
         ).pack(anchor="w", pady=(0, 18))
         ttk.Button(
             outer,
-            text="Back to input types",
-            command=self.show_profiles,
+            text="Back to customers",
+            command=lambda: self.show_customers(category),
         ).pack(anchor="w")
 
-    def show_converter(self) -> None:
+    def show_converter(self, customer_name: str | None = None) -> None:
         self._clear()
-        self.root.title("Tally Input Generator — Pharmaceuticals & Medicals")
+        self.root.title(
+            f"Tally Input Generator — Pharmaceuticals & Medicals — {customer_name}"
+            if customer_name
+            else "Tally Input Generator — Pharmaceuticals & Medicals"
+        )
         ExcelForTallyApp(
             self.root,
             on_logout=self.show_login,
             on_change_profile=self.show_profiles,
             appearance=self.appearance,
+            customer_name=customer_name,
         )
 
 
