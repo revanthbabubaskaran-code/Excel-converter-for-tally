@@ -24,6 +24,36 @@ THEMES = {
 }
 THEME_OPTIONS = ("System default", "Light", "Dark")
 THEME_TO_MODE = {"System default": "system", "Light": "light", "Dark": "dark"}
+CATEGORY_BUTTON_COLORS = {
+    "Computers & IT": {
+        "light": ("#DCEBFF", "#17365D", "#C9DDFB"),
+        "dark": ("#294767", "#F1F6FC", "#355A80"),
+    },
+    "Home Appliances & Electronics": {
+        "light": ("#EFE1FF", "#45256D", "#E2CEFA"),
+        "dark": ("#51366F", "#F8F2FF", "#68458E"),
+    },
+    "Petroleum & Fuels": {
+        "light": ("#FFE9C7", "#634111", "#F7DDAF"),
+        "dark": ("#60491F", "#FFF6E5", "#80622A"),
+    },
+    "Pharmaceuticals & Medicals": {
+        "light": ("#DDF2E3", "#1E5631", "#C7E8D1"),
+        "dark": ("#28553A", "#EFFAF2", "#36744E"),
+    },
+    "Pumps & Electrical Motors": {
+        "light": ("#D8F0F1", "#155258", "#C1E4E6"),
+        "dark": ("#24545A", "#EEFAFB", "#32747B"),
+    },
+    "Steel & Metal Products": {
+        "light": ("#E4E8ED", "#34404C", "#D4DAE1"),
+        "dark": ("#414B57", "#F3F5F7", "#566371"),
+    },
+    "Tyres & Batteries": {
+        "light": ("#FCE2DC", "#6B3022", "#F5D0C7"),
+        "dark": ("#643C34", "#FFF3EF", "#805048"),
+    },
+}
 
 
 def _preferences_path() -> Path:
@@ -170,6 +200,29 @@ class Appearance:
         self.style.map("TButton", background=[("active", c["border"])])
         self.style.configure("Accent.TButton", font=self.font(10, "bold"), padding=(12, 8), background=c["accent"], foreground=c["accent_fg"])
         self.style.map("Accent.TButton", background=[("active", c["title"])], foreground=[("active", c["accent_fg"])])
+        theme_name = self.current_theme
+        for category, palettes in CATEGORY_BUTTON_COLORS.items():
+            background, foreground, active = palettes[theme_name]
+            style_name = self.category_style(category)
+            self.style.configure(
+                style_name,
+                font=self.font(10, "bold"),
+                padding=(10, 11),
+                background=background,
+                foreground=foreground,
+                borderwidth=1,
+                relief="raised",
+            )
+            self.style.map(
+                style_name,
+                background=[("pressed", active), ("active", active)],
+                foreground=[("disabled", c["muted"])],
+            )
+
+    @staticmethod
+    def category_style(category: str) -> str:
+        suffix = "".join(character for character in category if character.isalnum())
+        return f"Category{suffix}.TButton"
 
     def set_mode(self, option: str) -> None:
         self.mode = THEME_TO_MODE.get(option, "system")

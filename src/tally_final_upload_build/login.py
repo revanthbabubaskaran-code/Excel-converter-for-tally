@@ -345,7 +345,7 @@ class LoginFlow:
             ttk.Button(
                 options,
                 text=category,
-                style="Accent.TButton" if category == "Pharmaceuticals & Medicals" else "TButton",
+                style=self.appearance.category_style(category),
                 command=lambda selected=category: self.select_input_type(selected),
             ).grid(row=row, column=column, sticky="ew", padx=(0 if column == 0 else 6, 6 if column == 0 else 0), pady=5)
         options.columnconfigure(0, weight=1)
@@ -368,13 +368,13 @@ class LoginFlow:
         if customers:
             grid = ttk.Frame(outer)
             grid.pack(fill="x", expand=True)
-            for index, (customer_name, _folder) in enumerate(customers):
+            for index, (customer_name, customer_path) in enumerate(customers):
                 column = index % 2
                 row = index // 2
                 ttk.Button(
                     grid,
                     text=customer_name,
-                    command=lambda name=customer_name: self.select_customer(category, name),
+                    command=lambda name=customer_name, path=customer_path: self.select_customer(category, name, path),
                 ).grid(row=row, column=column, sticky="ew", padx=(0 if column == 0 else 6, 6 if column == 0 else 0), pady=5)
             grid.columnconfigure(0, weight=1)
             grid.columnconfigure(1, weight=1)
@@ -389,7 +389,9 @@ class LoginFlow:
                 anchor="w", pady=(0, 14)
             )
 
-        ttk.Button(outer, text="Back to input types", command=self.show_profiles).pack(anchor="w", pady=(12, 0))
+        navigation = ttk.Frame(outer)
+        navigation.pack(fill="x", pady=(12, 0))
+        ttk.Button(navigation, text="Back", command=self.show_profiles).pack(side="left")
 
     def choose_customer_root(self, category: str) -> None:
         selected = filedialog.askdirectory(
@@ -407,9 +409,9 @@ class LoginFlow:
             return
         self.show_customers(category)
 
-    def select_customer(self, category: str, customer_name: str) -> None:
+    def select_customer(self, category: str, customer_name: str, customer_path: Path | None = None) -> None:
         if category == "Pharmaceuticals & Medicals":
-            self.show_converter(customer_name)
+            self.show_converter(customer_name, customer_path)
             return
         outer = self._content()
         self.root.title(f"Tally Input Generator — {customer_name}")
@@ -421,11 +423,12 @@ class LoginFlow:
         ).pack(anchor="w", pady=(0, 18))
         ttk.Button(
             outer,
-            text="Back to customers",
+            text="Back",
             command=lambda: self.show_customers(category),
         ).pack(anchor="w")
+        ttk.Button(outer, text="Home", command=self.show_profiles).pack(anchor="w", pady=(8, 0))
 
-    def show_converter(self, customer_name: str | None = None) -> None:
+    def show_converter(self, customer_name: str | None = None, customer_path: Path | None = None) -> None:
         self._clear()
         self.root.title(
             f"Tally Input Generator — Pharmaceuticals & Medicals — {customer_name}"
@@ -436,8 +439,10 @@ class LoginFlow:
             self.root,
             on_logout=self.show_login,
             on_change_profile=self.show_profiles,
+            on_back=lambda: self.show_customers("Pharmaceuticals & Medicals"),
             appearance=self.appearance,
             customer_name=customer_name,
+            customer_path=customer_path,
         )
 
 

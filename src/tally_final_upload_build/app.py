@@ -17,7 +17,9 @@ from tally_final_upload_build.processor import (
     charge_patient_names_by_visit,
     discount_rows,
     doctor_fee_rows,
+    make_template_workbook,
     make_workbook,
+    muthu_purchase_rows,
     paytm_rows,
     receipt_rows,
     refund_rows,
@@ -35,6 +37,7 @@ REPORTS = {
     "refund": ("IP Refund Report", "ip refund"),
     "paytm": ("Card & UPI Payments", "card upi payment"),
 }
+MUTHU_REPORTS = {"muthu_input": ("Monthly Input Report", "Muthu Pharmacy monthly GST input register")}
 
 
 class ExcelForTallyApp:
@@ -43,14 +46,20 @@ class ExcelForTallyApp:
         root: tk.Tk,
         on_logout: Callable[[], None] | None = None,
         on_change_profile: Callable[[], None] | None = None,
+        on_back: Callable[[], None] | None = None,
         appearance: Appearance | None = None,
         customer_name: str | None = None,
+        customer_path: Path | None = None,
     ) -> None:
         self.root = root
         self.on_logout = on_logout
         self.on_change_profile = on_change_profile
+        self.on_back = on_back
         self.appearance = appearance or Appearance(root)
         self.customer_name = customer_name
+        self.customer_path = customer_path
+        self.is_muthu_profile = (customer_name or "").casefold() == "muthu pharmacy"
+        self.reports = MUTHU_REPORTS if self.is_muthu_profile else REPORTS
         self.root.title(
             f"Tally Input Generator — {customer_name}"
             if customer_name
@@ -65,29 +74,39 @@ class ExcelForTallyApp:
         self.appearance.brand_header(outer)
         heading = ttk.Frame(outer)
         heading.pack(fill="x")
+        if self.on_back is not None:
+            ttk.Button(heading, text="Back", command=self.on_back).pack(
+                side="right", anchor="e", padx=(8, 0)
+            )
         if self.on_change_profile is not None:
-            ttk.Button(heading, text="Choose input type", command=self.on_change_profile).pack(
+            ttk.Button(heading, text="Home", command=self.on_change_profile).pack(
                 side="right", anchor="e", padx=(8, 0)
             )
         if self.on_logout is not None:
             ttk.Button(heading, text="Log out", command=self.on_logout).pack(side="right", anchor="e")
-        ttk.Label(
-            outer,
-            text=(
+        description = (
+            "Upload this month’s GST Input Register. It will be converted to Purchase vouchers using Muthu Pharmacy’s Tally template."
+            if self.is_muthu_profile
+            else (
                 f"Customer: {customer_name}. Choose the Pharmaceuticals & Medicals Excel reports and create one workbook in the sample format."
                 if customer_name
                 else "Choose the Pharmaceuticals & Medicals Excel reports and create one workbook in the sample format."
-            ),
+            )
+        )
+        ttk.Label(
+            outer,
+            text=description,
             style="Sub.TLabel",
             wraplength=700,
         ).pack(anchor="w", pady=(5, 16))
 
-        ttk.Label(outer, text="Excel reports (select one or more)", font=self.appearance.font(12, "bold")).pack(
+        upload_heading = "Monthly input report" if self.is_muthu_profile else "Excel reports (select one or more)"
+        ttk.Label(outer, text=upload_heading, font=self.appearance.font(12, "bold")).pack(
             anchor="w", pady=(0, 8)
         )
         reports_card = ttk.Frame(outer, style="Card.TFrame", padding=(14, 6, 14, 8))
         reports_card.pack(fill="x")
-        for key, (title, _) in REPORTS.items():
+        for key, (title, _) in self.reports.items():
             row = ttk.Frame(reports_card, style="Card.TFrame")
             row.pack(fill="x", pady=5)
             ttk.Label(row, text=title, style="Card.TLabel").pack(anchor="w", pady=(0, 2))
@@ -113,9 +132,21 @@ class ExcelForTallyApp:
         self.update_ready_state()
 
     def choose_file(self, key: str) -> None:
+        initialdir = None
+        if self.customer_path is not None:
+            input_root = self.customer_path / "01 - Input Files"
+            edited = input_root / "Edited Input Files"
+            source = input_root / "Source Files - Original Unverified"
+            candidates = (
+                (source, edited, input_root, self.customer_path)
+                if self.is_muthu_profile
+                else (edited, source, input_root, self.customer_path)
+            )
+            initialdir = next((str(path) for path in candidates if path.is_dir()), None)
         path = filedialog.askopenfilename(
             parent=self.root,
-            title=f"Choose {REPORTS[key][0]}",
+            title=f"Choose {self.reports[key][0]}",
+            initialdir=initialdir,
             filetypes=[("Excel workbooks", "*.xls *.xlsx"), ("All files", "*.*")],
         )
         if not path:
@@ -127,11 +158,22 @@ class ExcelForTallyApp:
     def update_ready_state(self) -> None:
         self.generate_button.configure(state="normal" if self.paths else "disabled")
         self.status.configure(
-            text=f"{len(self.paths)} of {len(REPORTS)} reports selected."
-            if self.paths else "Select one or more reports to continue."
+            text=(
+                "Monthly input report selected."
+                if self.is_muthu_profile and self.paths
+                else f"{len(self.paths)} of {len(self.reports)} reports selected."
+                if self.paths
+                else "Select the monthly input report to continue."
+                if self.is_muthu_profile
+                else "Select one or more reports to continue."
+            )
         )
 
     def create_output(self) -> None:
+        if self.is_muthu_profile:
+            self.create_muthu_output()
+            return
+
         first_paytm_rec_no: str | None = None
         if "paytm" in self.paths:
             first_paytm_rec_no = simpledialog.askstring(
@@ -169,11 +211,17 @@ class ExcelForTallyApp:
             )
             return
 
+        output_directory = None
+        if self.customer_path is not None:
+            candidate = self.customer_path / "02 - Tally Output Files"
+            if candidate.is_dir():
+                output_directory = str(candidate)
         output_path = filedialog.asksaveasfilename(
             parent=self.root,
             title="Save formatted output workbook",
             defaultextension=".xlsx",
             initialfile="Tally_Output.xlsx",
+            initialdir=output_directory,
             filetypes=[("Excel workbook", "*.xlsx")],
         )
         if not output_path:
@@ -261,6 +309,61 @@ class ExcelForTallyApp:
             messagebox.showinfo(
                 "Output workbook created",
                 f"The formatted workbook was saved to:\n{destination}\n\n{summary}",
+                parent=self.root,
+            )
+        except Exception as exc:
+            self.status.configure(text="Could not create the workbook.")
+            messagebox.showerror("Workbook creation failed", str(exc), parent=self.root)
+        finally:
+            self.update_ready_state()
+
+    def create_muthu_output(self) -> None:
+        input_path = self.paths.get("muthu_input")
+        if input_path is None:
+            messagebox.showerror("Input report required", "Select the monthly input report first.", parent=self.root)
+            return
+        if self.customer_path is None:
+            messagebox.showerror("Customer folder unavailable", "The Muthu Pharmacy folder could not be found.", parent=self.root)
+            return
+
+        template_path = self.customer_path / "02 - Tally Output Files" / "Muthu Pharmacy SALES - Copy.xlsx"
+        if not template_path.is_file():
+            messagebox.showerror("Tally template unavailable", f"The output template was not found at:\n{template_path}", parent=self.root)
+            return
+
+        output_directory = self.customer_path / "02 - Tally Output Files"
+        output_path = filedialog.asksaveasfilename(
+            parent=self.root,
+            title="Save Muthu Pharmacy Purchase output",
+            defaultextension=".xlsx",
+            initialfile="Muthu Pharmacy Purchase Output.xlsx",
+            initialdir=str(output_directory),
+            filetypes=[("Excel workbook", "*.xlsx")],
+        )
+        if not output_path:
+            return
+        destination = Path(output_path)
+        if destination.exists() and not messagebox.askyesno(
+            "Replace existing workbook?",
+            f"{destination.name} already exists. Replace it?",
+            parent=self.root,
+        ):
+            self.status.configure(text="Output was not created.")
+            return
+
+        self.generate_button.configure(state="disabled")
+        self.status.configure(text="Creating Muthu Pharmacy purchase workbook…")
+        self.root.update_idletasks()
+        try:
+            rows = muthu_purchase_rows(input_path.name, input_path.read_bytes())
+            output_bytes = make_template_workbook(template_path, {"Vouchers": rows})
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes(output_bytes)
+            voucher_count = len({str(row[1]) for row in rows})
+            self.status.configure(text=f"Saved workbook: {destination}")
+            messagebox.showinfo(
+                "Output workbook created",
+                f"Purchase vouchers were saved to:\n{destination}\n\n{voucher_count} invoices, {len(rows)} tax lines.",
                 parent=self.root,
             )
         except Exception as exc:

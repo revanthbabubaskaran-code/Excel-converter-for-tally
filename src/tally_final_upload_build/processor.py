@@ -6,9 +6,11 @@ from collections.abc import Iterable
 from copy import copy
 from datetime import date, datetime
 from io import BytesIO
+import math
 from pathlib import Path
 import re
 from typing import Any
+import csv
 
 import xlrd
 from openpyxl import load_workbook
@@ -46,13 +48,21 @@ def _clean_header(value: Any) -> str:
     return re.sub(r"[^a-z0-9]+", "", text)
 
 
-def _rows_from_upload(filename: str, payload: bytes) -> tuple[list[str], list[list[Any]]]:
+def _rows_from_upload(
+    filename: str,
+    payload: bytes,
+    *,
+    sheet_name: str | None = None,
+) -> tuple[list[str], list[list[Any]]]:
     """Read the first sheet of a legacy .xls or modern .xlsx workbook."""
     suffix = Path(filename).suffix.casefold()
-    if suffix == ".xls":
+    if suffix == ".csv":
+        text = payload.decode("utf-8-sig", errors="replace")
+        rows = [list(row) for row in csv.reader(text.splitlines())]
+    elif suffix == ".xls":
         book = xlrd.open_workbook(file_contents=payload, on_demand=True)
         try:
-            sheet = book.sheet_by_index(0)
+            sheet = book.sheet_by_name(sheet_name) if sheet_name else book.sheet_by_index(0)
             rows: list[list[Any]] = []
             for row_index in range(sheet.nrows):
                 values: list[Any] = []
@@ -70,7 +80,7 @@ def _rows_from_upload(filename: str, payload: bytes) -> tuple[list[str], list[li
     elif suffix == ".xlsx":
         book = load_workbook(BytesIO(payload), read_only=True, data_only=True)
         try:
-            sheet = book.active
+            sheet = book[sheet_name] if sheet_name else book.active
             rows = [list(row) for row in sheet.iter_rows(values_only=True)]
         finally:
             book.close()
@@ -459,6 +469,98 @@ def doctor_fee_rows(
     return result
 
 
+MUTHU_TAX_SLABS = (
+    ("5% GST Base", "2.5% SGST", "2.5% CGST", 5),
+    ("12% GST Base", "6% SGST", "6% CGST", 12),
+    ("18% GST Base", "9% SGST", "9% CGST", 18),
+    ("28% GST Base", "14% SGST", "14% CGST", 28),
+)
+
+
+def muthu_purchase_rows(filename: str, payload: bytes) -> list[list[Any]]:
+    """Prepare purchase vouchers from Muthu Pharmacy's monthly GST input register."""
+    headers, source = _rows_from_upload(filename, payload)
+    required = (
+        "SupplierName", "Invoicenumber", "Invoicedate", "GSTIN Number", "Exempt",
+        "Total Amount", "ROD", "Total CESS", *(name for slab in MUTHU_TAX_SLABS for name in slab[:3]),
+    )
+    for name in required:
+        _column(headers, name)
+    invoice_rows: list[tuple[datetime, tuple[tuple[int, Any], ...], int, list[list[Any]]]] = []
+    source_total = 0.0
+
+    for source_index, row in enumerate(source):
+        supplier = str(_get(row, headers, "SupplierName") or "").strip()
+        invoice_number = _identifier(_get(row, headers, "Invoicenumber"))
+        if not supplier or not invoice_number or "total" in supplier.casefold():
+            continue
+        invoice_date = _datetime(_get(row, headers, "Invoicedate"))
+        if invoice_date is None:
+            invoice_date = _datetime(_get(row, headers, "GRNDate"))
+        if invoice_date is None:
+            raise ValueError(f"{filename}: invoice {invoice_number!r} has no valid invoice date.")
+
+        gstin = str(_get(row, headers, "GSTIN Number") or "").strip()
+        state = "Tamil Nadu" if gstin.startswith("33") else None
+        invoice_output_rows: list[list[Any]] = []
+        cess_total = _amount(_get(row, headers, "Total CESS"))
+
+        def append_line(base: Any, rate: int, cgst: Any = 0, sgst: Any = 0, cess: Any = 0) -> None:
+            base_value = _amount(base)
+            cgst_value, sgst_value, cess_value = _amount(cgst), _amount(sgst), _amount(cess)
+            if not any(float(value or 0) != 0 for value in (base_value, cgst_value, sgst_value, cess_value)):
+                return
+            invoice_output_rows.append([
+                "Purchase", invoice_number, invoice_date, None, None, supplier,
+                None, None, None, None, None, None, state, state, gstin or None,
+                f"{rate}%", None, rate, 0, "Nos", "-", base_value,
+                None, None, None, cgst_value, sgst_value, 0, cess_value, 0,
+                0, 0, None,
+            ])
+
+        exempt = _amount(_get(row, headers, "Exempt"))
+        append_line(exempt, 0, cess=cess_total)
+        for base_header, sgst_header, cgst_header, rate in MUTHU_TAX_SLABS:
+            append_line(
+                _get(row, headers, base_header),
+                rate,
+                cgst=_get(row, headers, cgst_header),
+                sgst=_get(row, headers, sgst_header),
+            )
+        if not invoice_output_rows and float(cess_total or 0) != 0:
+            append_line(0, 0, cess=cess_total)
+        if not invoice_output_rows:
+            continue
+
+        source_total += float(_amount(_get(row, headers, "Total Amount")) or 0)
+        rounding = _amount(_get(row, headers, "ROD"))
+        invoice_output_rows[0][30] = rounding
+        invoice_number_key = _alphanumeric_sort_key(invoice_number)
+        invoice_rows.append((_calendar_date_sort_key(invoice_date), invoice_number_key, source_index, invoice_output_rows))
+
+    invoice_rows.sort(key=lambda item: item[:3])
+    result: list[list[Any]] = []
+    for _, _, _, voucher_lines in invoice_rows:
+        for voucher_line in voucher_lines:
+            row_number = len(result) + 3
+            voucher_line[31] = (
+                f"=V{row_number}+Z{row_number}+AA{row_number}+AB{row_number}+AC{row_number}+AE{row_number}"
+            )
+            result.append(voucher_line)
+
+    output_total = sum(
+        float(row[21] or 0) + float(row[25] or 0) + float(row[26] or 0)
+        + float(row[27] or 0) + float(row[28] or 0) + float(row[30] or 0)
+        for row in result
+    )
+    if not math.isclose(source_total, output_total, abs_tol=0.02):
+        raise ValueError(
+            f"{filename}: converted purchase total {output_total:.2f} does not reconcile to "
+            f"the report total {source_total:.2f}."
+        )
+    return result
+
+
 def _copy_row_style(sheet: Any, source_row: int, target_row: int, max_column: int) -> None:
     if target_row == source_row:
         return
@@ -518,6 +620,48 @@ def make_workbook(tables: dict[str, tuple[list[str], Iterable[list[Any]]]]) -> b
                 last_column = get_column_letter(max_col or len(headers))
                 sheet.auto_filter.ref = f"{get_column_letter(min_col or 1)}1:{last_column}{len(data_rows) + 1}"
 
+        output = BytesIO()
+        book.save(output)
+        return output.getvalue()
+    finally:
+        book.close()
+
+
+def make_template_workbook(
+    template_path: Path,
+    sheet_rows: dict[str, Iterable[list[Any]]],
+    *,
+    first_data_row: int = 3,
+) -> bytes:
+    """Fill data regions while retaining every supplied template sheet and style."""
+    if not template_path.is_file():
+        raise FileNotFoundError(f"Output template not found: {template_path}")
+    book = load_workbook(template_path)
+    try:
+        for sheet_name, iterable_rows in sheet_rows.items():
+            if sheet_name not in book.sheetnames:
+                raise ValueError(f"Output template is missing the {sheet_name} sheet.")
+            sheet = book[sheet_name]
+            data_rows = [list(row) for row in iterable_rows]
+            last_column = max(sheet.max_column, max((len(row) for row in data_rows), default=0))
+            template_row = first_data_row
+
+            for row_number in range(first_data_row, sheet.max_row + 1):
+                for column in range(1, max(last_column, sheet.max_column) + 1):
+                    cell = sheet.cell(row_number, column)
+                    cell.value = None
+                    cell.comment = None
+                    cell.hyperlink = None
+
+            for row_number, values in enumerate(data_rows, start=first_data_row):
+                if row_number != template_row:
+                    _copy_row_style(sheet, template_row, row_number, last_column)
+                for column in range(1, last_column + 1):
+                    sheet.cell(row_number, column).value = values[column - 1] if column <= len(values) else None
+
+        if getattr(book, "calculation", None) is not None:
+            book.calculation.fullCalcOnLoad = True
+            book.calculation.forceFullCalc = True
         output = BytesIO()
         book.save(output)
         return output.getvalue()
