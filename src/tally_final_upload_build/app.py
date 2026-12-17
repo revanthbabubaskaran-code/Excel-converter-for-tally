@@ -49,7 +49,7 @@ class ExcelForTallyApp:
         self.on_logout = on_logout
         self.on_change_profile = on_change_profile
         self.appearance = appearance or Appearance(root)
-        self.root.title("Tally Input Generator — Hospital")
+        self.root.title("Tally Input Generator — Pharmaceuticals & Medicals")
         responsive_geometry(self.root, 980, 850)
         self.paths: dict[str, Path] = {}
         self.file_labels: dict[str, ttk.Label] = {}
@@ -67,7 +67,7 @@ class ExcelForTallyApp:
             ttk.Button(heading, text="Log out", command=self.on_logout).pack(side="right", anchor="e")
         ttk.Label(
             outer,
-            text="Choose the hospital Excel reports and create one workbook in the sample format.",
+            text="Choose the Pharmaceuticals & Medicals Excel reports and create one workbook in the sample format.",
             style="Sub.TLabel",
             wraplength=700,
         ).pack(anchor="w", pady=(5, 16))

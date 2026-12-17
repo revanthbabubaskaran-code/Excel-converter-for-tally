@@ -322,18 +322,54 @@ class LoginFlow:
             style="Sub.TLabel",
         ).pack(anchor="w", pady=(0, 20))
 
-        profiles = (("Hospital", self.show_converter),)
-        for label, open_profile in profiles:
+        profiles = (
+            "Computers & IT",
+            "Home Appliances & Electronics",
+            "Petroleum & Fuels",
+            "Pharmaceuticals & Medicals",
+            "Pumps & Electrical Motors",
+            "Steel & Metal Products",
+            "Tyres & Batteries",
+        )
+        options = ttk.Frame(outer)
+        options.pack(fill="x", expand=True)
+        for index, category in enumerate(profiles):
+            column = index % 2
+            row = index // 2
             ttk.Button(
-                outer,
-                text=label,
-                style="Accent.TButton",
-                command=open_profile,
-            ).pack(fill="x", pady=(0, 10))
+                options,
+                text=category,
+                style="Accent.TButton" if category == "Pharmaceuticals & Medicals" else "TButton",
+                command=lambda selected=category: self.select_input_type(selected),
+            ).grid(row=row, column=column, sticky="ew", padx=(0 if column == 0 else 6, 6 if column == 0 else 0), pady=5)
+        options.columnconfigure(0, weight=1)
+        options.columnconfigure(1, weight=1)
+
+    def select_input_type(self, category: str) -> None:
+        if category == "Pharmaceuticals & Medicals":
+            self.show_converter()
+            return
+        outer = self._content()
+        self.root.title(f"Tally Input Generator — {category}")
+        responsive_geometry(self.root, 620, 500)
+        ttk.Label(outer, text=category, font=self.appearance.font(13, "bold")).pack(
+            anchor="w", pady=(20, 5)
+        )
+        ttk.Label(
+            outer,
+            text=f"The {category} file upload format is not configured yet.",
+            style="Sub.TLabel",
+            wraplength=460,
+        ).pack(anchor="w", pady=(0, 18))
+        ttk.Button(
+            outer,
+            text="Back to input types",
+            command=self.show_profiles,
+        ).pack(anchor="w")
 
     def show_converter(self) -> None:
         self._clear()
-        self.root.title("Tally Input Generator — Hospital")
+        self.root.title("Tally Input Generator — Pharmaceuticals & Medicals")
         ExcelForTallyApp(
             self.root,
             on_logout=self.show_login,
