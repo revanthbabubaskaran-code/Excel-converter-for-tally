@@ -410,14 +410,17 @@ class LoginFlow:
         self.show_customers(category)
 
     def select_customer(self, category: str, customer_name: str, customer_path: Path | None = None) -> None:
-        if category == "Pharmaceuticals & Medicals":
+        if customer_name.casefold() == "pranav hospital":
             self.show_converter(customer_name, customer_path)
             return
         outer = self._content()
         self.root.title(f"Tally Input Generator — {customer_name}")
+        ttk.Label(outer, text=customer_name, font=self.appearance.font(13, "bold")).pack(
+            anchor="w", pady=(20, 5)
+        )
         ttk.Label(
             outer,
-            text=f"The {category} upload format for {customer_name} is not configured yet.",
+            text="This subcategory is ready to be configured. Its input files and output format will be set up from the instructions you provide.",
             style="Sub.TLabel",
             wraplength=460,
         ).pack(anchor="w", pady=(0, 18))
