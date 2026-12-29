@@ -412,6 +412,9 @@ class LoginFlow:
         if customer_name.casefold() == "pranav hospital":
             self.show_converter(customer_name, customer_path)
             return
+        if customer_name.casefold() == "sathiyanarayana fuels":
+            self.show_fuel_inputs(category, customer_name)
+            return
         outer = self._content()
         self.root.title(f"Tally Input Generator — {customer_name}")
         ttk.Label(outer, text=customer_name, font=self.appearance.font(13, "bold")).pack(
@@ -429,6 +432,57 @@ class LoginFlow:
             command=lambda: self.show_customers(category),
         ).pack(anchor="w")
         ttk.Button(outer, text="Home", command=self.show_profiles).pack(anchor="w", pady=(8, 0))
+
+    def show_fuel_inputs(self, category: str, customer_name: str) -> None:
+        outer = self._content()
+        self.root.title(f"Tally Input Generator — {customer_name}")
+        ttk.Label(outer, text=customer_name, font=self.appearance.font(13, "bold")).pack(
+            anchor="w", pady=(20, 5)
+        )
+        ttk.Label(outer, text="Select the two source files for this profile.", style="Sub.TLabel").pack(
+            anchor="w", pady=(0, 16)
+        )
+
+        selected: dict[str, tk.StringVar] = {
+            "Bill input file": tk.StringVar(),
+            "SS Log file": tk.StringVar(),
+        }
+        for label, variable in selected.items():
+            ttk.Label(outer, text=label).pack(anchor="w", pady=(5, 3))
+            row = ttk.Frame(outer)
+            row.pack(fill="x", pady=(0, 8))
+            ttk.Entry(row, textvariable=variable).pack(side="left", fill="x", expand=True)
+
+            def browse(target=variable, title=label) -> None:
+                path = filedialog.askopenfilename(
+                    parent=self.root,
+                    title=f"Choose {title}",
+                    filetypes=[("Text files", "*.txt *.Txt"), ("All files", "*.*")],
+                )
+                if path:
+                    target.set(path)
+
+            ttk.Button(row, text="Browse…", command=browse).pack(side="left", padx=(8, 0))
+
+        status = ttk.Label(outer, text="", style="Sub.TLabel", wraplength=460)
+        status.pack(anchor="w", pady=(10, 6))
+
+        def confirm_inputs() -> None:
+            missing = [label for label, variable in selected.items() if not variable.get().strip()]
+            if missing:
+                status.configure(text=f"Select both files. Missing: {', '.join(missing)}.", style="Error.TLabel")
+                return
+            status.configure(
+                text="Both files are selected. Output generation will be configured from your remaining instructions.",
+                style="Sub.TLabel",
+            )
+
+        ttk.Button(outer, text="Continue", style="Accent.TButton", command=confirm_inputs).pack(
+            anchor="e", pady=(8, 0)
+        )
+        ttk.Button(outer, text="Back", command=lambda: self.show_customers(category)).pack(
+            anchor="w", pady=(10, 0)
+        )
 
     def show_converter(self, customer_name: str | None = None, customer_path: Path | None = None) -> None:
         self._clear()
