@@ -329,7 +329,6 @@ class LoginFlow:
         ).pack(anchor="w", pady=(0, 20))
 
         profiles = (
-            "Computers & IT",
             "Home Appliances & Electronics",
             "Petroleum & Fuels",
             "Pharmaceuticals & Medicals",

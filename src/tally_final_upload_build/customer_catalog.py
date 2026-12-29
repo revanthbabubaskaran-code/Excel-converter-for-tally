@@ -13,7 +13,6 @@ CUSTOMER_CATEGORIES = {
     "10-RR Tyres": "Tyres & Batteries",
     "12-Carton Box": "Home Appliances & Electronics",
     "13-Sharptronics": "Home Appliances & Electronics",
-    "19-Innovo Computers": "Computers & IT",
     "2-Sathiyanarayana Fuels": "Petroleum & Fuels",
     "14-Kiruba Pharmacy": "Pharmaceuticals & Medicals",
     "22-Natraj Medicals": "Pharmaceuticals & Medicals",
@@ -25,7 +24,6 @@ CUSTOMER_CATEGORIES = {
     "41-Bagvathi Amman Agency": "Pumps & Electrical Motors",
     "42-Vinayaga Motor": "Pumps & Electrical Motors",
     "46-Kumar super steel": "Steel & Metal Products",
-    "9-GP Technologies": "Computers & IT",
 }
 LEGACY_CUSTOMER_FOLDERS = {
     "Pharmaceuticals & Medicals": (

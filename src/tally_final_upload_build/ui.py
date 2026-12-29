@@ -25,10 +25,6 @@ THEMES = {
 THEME_OPTIONS = ("System default", "Light", "Dark")
 THEME_TO_MODE = {"System default": "system", "Light": "light", "Dark": "dark"}
 CATEGORY_BUTTON_COLORS = {
-    "Computers & IT": {
-        "light": ("#DCEBFF", "#17365D", "#C9DDFB"),
-        "dark": ("#294767", "#F1F6FC", "#355A80"),
-    },
     "Home Appliances & Electronics": {
         "light": ("#EFE1FF", "#45256D", "#E2CEFA"),
         "dark": ("#51366F", "#F8F2FF", "#68458E"),
